@@ -1,5 +1,6 @@
 // src/App.js
 import React, { useState } from 'react';
+import { analyze, hosted } from './router';
 import './App.css';
 
 function App() {
@@ -24,27 +25,14 @@ function App() {
     }
 
     setIsLoading(true);
-    const formData = new FormData();
-    formData.append("file", selectedFile);
-
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
     try {
-      const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/predict/`,
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("API Error: Unable to fetch prediction.");
-      }
-
-      const data = await response.json();
-      setPrediction(data);
+      setPrediction(await analyze(selectedFile, controller.signal));
     } catch (err) {
-      setError(err.message);
+      setError(err.name === 'AbortError' ? 'Analysis timed out. Please retry.' : err.message);
     } finally {
+      clearTimeout(timer);
       setIsLoading(false);
     }
   };
@@ -53,11 +41,11 @@ function App() {
     <div className="App">
       <header className="App-header">
         <h1>🎙️ Voice Anti-Spoofing System</h1>
-        <p>Upload a WAV file to detect if it's REAL or AI-GENERATED.</p>
+        <p>Check a WAV, MP3 or FLAC speech recording of 1 to 180 seconds.</p>
 
-        {/* Upload Form */}
+        {hosted && <p>Processed on a public Hugging Face Space. Avoid sensitive recordings.</p>}
         <form onSubmit={handleSubmit}>
-          <input type="file" accept=".wav,.mp3,audio/*" onChange={handleFileChange} />
+          <input type="file" disabled={isLoading} accept=".wav,.mp3,.flac" onChange={handleFileChange} />
           <button type="submit" disabled={isLoading}>
             {isLoading ? "Analyzing..." : "Classify Audio"}
           </button>
@@ -81,14 +69,15 @@ function App() {
             <p>
               <strong>Filename:</strong> {prediction.filename}
             </p>
-            <p>
-              <strong>Predicted Class:</strong>{" "}
-              {prediction.predicted_class.toUpperCase()}
-            </p>
-            <p>
-              <strong>Confidence:</strong>{" "}
-              {(prediction.confidence * 100).toFixed(2)}%
-            </p>
+            {prediction.verdict === 'inconclusive' ? (
+              <p>Inconclusive. {prediction.reason}</p>
+            ) : (
+              <p>AI signal: {Math.round(100 * (prediction.ai_score ??
+                (['FAKE', 'AI'].includes(prediction.predicted_class.toUpperCase())
+                  ? prediction.confidence : 1 - prediction.confidence)))}%</p>
+            )}
+            <p>{prediction.model} {prediction.coverage}</p>
+            <p>Model scores cannot prove authorship or authenticity.</p>
           </div>
         )}
       </header>

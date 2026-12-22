@@ -1,96 +1,86 @@
 import os
-os.environ['KMP_DUPLICATE_LIB_OK'] = 'True'
+from pathlib import Path
+from typing import Literal
 
-import torch
-import torchaudio
-import torchaudio.transforms as T
-import torch.nn.functional as F
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from huggingface_hub import hf_hub_download
-from model import BaselineCNN
-import io
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
-# --- 1. Initialize FastAPI App and CORS ---
-app = FastAPI(title="Voice Anti-Spoofing API (Fast CNN)")
-origins = [
-    "https://voiceantispoofing.netlify.app",
-    "*"
-]
+from inference import DETECTORS, analyze
+from links import MAX_BYTES, fetch_public_url
+from prepare_models import ROOT
+
+app = FastAPI(title="Voice Anti-Spoofing API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[s.strip().rstrip("/") for s in os.getenv(
+        "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if s.strip()],
+    allow_methods=["POST", "GET"],
+    allow_headers=["Content-Type"],
 )
+EXTENSIONS = {
+    "image": {"jpg", "jpeg", "png", "webp", "bmp"},
+    "voice": {"wav", "mp3", "flac"},
+    "text": {"txt", "docx", "pdf"},
+}
 
-# --- 2. Load Model from Hugging Face Hub ---
-HF_REPO_ID = "LaabhGupta/voice-antispoofing"
-MODEL_FILENAME = "baseline_cnn_finetuned.pth"
-device = "cpu"
 
-print("🔍 Downloading model from Hugging Face Hub...")
-MODEL_PATH = hf_hub_download(repo_id=HF_REPO_ID, filename=MODEL_FILENAME)
+class Link(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
 
-print("🧠 Loading model...")
-model = BaselineCNN()
-model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
-model.to(device)
-model.eval()
-print("✔ Model loaded successfully (FAST CNN)")
 
-# --- 3. Constants & Preprocessing ---
-TARGET_SAMPLE_RATE = 16000
-TARGET_LEN_SECS = 4
-N_MELS = 128
-HOP_LENGTH = 512
-N_FFT = 1024
-CLASS_NAMES = ["fake", "real"]
+@app.middleware("http")
+async def check_body_size(request: Request, call_next):
+    if request.method == "POST":
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal():
+            return JSONResponse({"detail": "Content-Length required."}, status_code=411)
+        if int(length) > MAX_BYTES + 65536:
+            return JSONResponse({"detail": "Upload a file up to 12 MB."}, status_code=413)
+    return await call_next(request)
 
-def preprocess_audio(audio_bytes: bytes, file_format: str):
-    waveform, sample_rate = torchaudio.load(io.BytesIO(audio_bytes), format=file_format)
 
-    if sample_rate != TARGET_SAMPLE_RATE:
-        waveform = T.Resample(orig_freq=sample_rate, new_freq=TARGET_SAMPLE_RATE)(waveform)
-
-    if waveform.shape[0] > 1:
-        waveform = torch.mean(waveform, dim=0, keepdim=True)
-
-    target_len = TARGET_SAMPLE_RATE * TARGET_LEN_SECS
-    waveform = waveform[:, :target_len] if waveform.shape[1] > target_len else F.pad(waveform, (0, target_len - waveform.shape[1]))
-
-    mel = T.MelSpectrogram(
-        sample_rate=TARGET_SAMPLE_RATE,
-        n_fft=N_FFT,
-        hop_length=HOP_LENGTH,
-        n_mels=N_MELS
-    )(waveform)
-
-    return mel.unsqueeze(0)
-
-@app.get("/")
+@app.get("/health")
 def health():
-    return {"message": "Voice Anti-Spoofing API (FAST CNN) Running!"}
+    return {"message": "Voice Anti-Spoofing API running", "modalities": list(DETECTORS)}
+
+
+def classify(filename, data, expected=None, *, link=False):
+    ext = Path(filename).suffix.lower().lstrip(".")
+    kind = next((k for k, suffixes in EXTENSIONS.items() if ext in suffixes), None)
+    if link and ext == "html":
+        kind = "text"
+    if kind not in DETECTORS or (expected and kind != expected):
+        raise HTTPException(415, "Choose a supported voice file.")
+    if not data:
+        raise HTTPException(422, "The file is empty.")
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "Upload a file up to 12 MB.")
+    return analyze(kind, filename, data)
+
+
+@app.post("/predict/link")
+async def link(body: Link):
+    filename, data = await fetch_public_url(body.url)
+    return await run_in_threadpool(classify, filename, data, link=True)
+
 
 @app.post("/predict/")
-async def predict(file: UploadFile = File(...)):
-    audio_bytes = await file.read()
-    ext = file.filename.split(".")[-1].lower()
+def predict_auto(file: UploadFile = File(...)):
+    return classify(file.filename or "", file.file.read(MAX_BYTES + 1))
 
-    if ext not in ["wav", "mp3"]:
-        return {"error": "Please upload a .wav or .mp3 file"}
 
-    try:
-        spectrogram = preprocess_audio(audio_bytes, file_format=ext)
-        with torch.no_grad():
-            logits = model(spectrogram.to(device))
-            probs = torch.softmax(logits, dim=1)
-            idx = torch.argmax(probs, dim=1).item()
-        return {
-            "filename": file.filename,
-            "predicted_class": CLASS_NAMES[idx],
-            "confidence": float(probs[0][idx])
-        }
-    except Exception as e:
-        return {"error": f"Failed to process audio: {e}"}
+@app.post("/predict/{kind}")
+def predict_kind(kind: Literal["voice"], file: UploadFile = File(...)):
+    return classify(file.filename or "", file.file.read(MAX_BYTES + 1), kind)
+
+
+# Serve the compiled React app on the same origin when present.
+build = ROOT / "audio-classifier-frontend" / "build"
+if (build / "index.html").exists():
+    app.mount("/", StaticFiles(directory=build, html=True), name="frontend")
+else:
+    app.get("/")(health)

@@ -1,70 +1,16 @@
-# Getting Started with Create React App
+# Voice detector interface
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Start the [standalone voice backend](../README.md#run-locally). Use Node 22 and run these commands in this folder.
 
-## Available Scripts
+```sh
+npm ci
+npm start
+```
 
-In the project directory, you can run:
+Open [localhost:3000](http://localhost:3000). Mono or stereo WAV, MP3 and FLAC speech recordings lasting 1–180 seconds. Silent clips are rejected. Select one file up to 12 MiB. The browser submits a multipart `file` to `POST /predict/`. The interface shows the AI signal or explains an inconclusive result. A score cannot verify authenticity.
 
-### `npm start`
+On Netlify, `REACT_APP_SPACE_URL` selects the shared Trace Gradio queue. The voice-only production hostname also defaults to the public Space. Avoid confidential recordings.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+The default local API is `http://127.0.0.1:8000`. To change it, put `REACT_APP_BACKEND_URL` in `.env.local` without a trailing slash and restart or rebuild. Keep secrets out of client variables. Run `npm run build` to generate `build/`. The backend can serve that folder on restart.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
-
-### `npm test`
-
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
-
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+For links and the other input types, use [Trace](https://github.com/Laabh-Gupta/Anti-Spoofing).

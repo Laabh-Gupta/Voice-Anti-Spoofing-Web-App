@@ -1,9 +1,8 @@
-fastapi
-uvicorn
-requests
-numpy
-python-multipart
-huggingface_hub
-torch==2.2.0 --index-url https://download.pytorch.org/whl/cpu
-torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cpu
-torchvision==0.17.0 --index-url https://download.pytorch.org/whl/cpu
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+python-multipart>=0.0.20
+soundfile>=0.13,<1
+beautifulsoup4>=4.13,<5
+httpx>=0.28,<1
+torch==2.8.0
+torchaudio==2.8.0

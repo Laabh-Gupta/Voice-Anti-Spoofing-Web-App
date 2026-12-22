@@ -44,3 +44,9 @@ Thumbs.db
 
 voice-antispoofing-vit/
 Untitled.ipynb
+*.py[cod]
+models/
+.env
+.env.local
+!audio_app/voice/compact.pth
+.netlify/

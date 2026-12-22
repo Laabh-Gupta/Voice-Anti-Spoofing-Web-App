@@ -1,8 +1,17 @@
+# Optional standalone voice API only. Trace uses the Hugging Face Space.
 services:
   - type: web
     name: voice-backend
-    env: python
+    runtime: python
+    plan: free
     rootDir: audio_app
-    pythonVersion: 3.10.14
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port ${PORT}
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: DETECTOR_DEVICE
+        value: cpu
+      - key: ALLOWED_ORIGINS
+        value: https://voiceantispoofing.netlify.app
